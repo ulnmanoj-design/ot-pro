@@ -26,7 +26,7 @@ function day(recs,s){const by={},out=new Map();recs.forEach(r=>(by[dateKey(r.inM
   return out;}
 function summary(recs,s,key){
   const t={days:0,workMin:0,lateMin:0,earlyMin:0,otMin:0,sunMin:0,otPay:0,sunPay:0};
-  const rs=recs.filter(r=>monthKey(r.inMs)===key),dm=day(rs,s);rs.forEach(r=>{const c=dm.get(r);t.days++;for(const k of['workMin','lateMin','earlyMin','otMin','sunMin','otPay','sunPay'])t[k]+=c[k];});
+  const rs=recs.filter(r=>monthKey(r.inMs)===key),dm=day(rs,s);t.days=new Set(rs.map(r=>dateKey(r.inMs))).size;rs.forEach(r=>{const c=dm.get(r);for(const k of['workMin','lateMin','earlyMin','otMin','sunMin','otPay','sunPay'])t[k]+=c[k];});
   t.otPay=r2(t.otPay);t.sunPay=r2(t.sunPay);t.totalOT=r2(t.otPay+t.sunPay);t.basic=s.basic;t.salary=r2(s.basic+t.totalOT);return t;
 }
 const overlaps=(recs,inMs,outMs,ignoreId)=>recs.some(r=>r.id!==ignoreId&&inMs<r.outMs&&outMs>r.inMs);
