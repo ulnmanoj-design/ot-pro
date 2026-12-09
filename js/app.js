@@ -35,13 +35,14 @@ $('#dDel').onclick=()=>{if(confirm('Delete this record?')){S.records=S.records.f
 // ---- Rendering
 const kv=(a,b,c)=>`<div class="kv ${c||''}"><span>${a}</span><b>${b}</b></div>`;
 function chips(c){return(c.dow===0?'<span class="chip g">Sunday ×2</span>':'')+(c.lateMin?`<span class="chip r">Late ${c.lateMin}m</span>`:'')+(c.earlyMin?`<span class="chip r">Early ${c.earlyMin}m</span>`:'')+(c.otMin?`<span class="chip g">OT ${C.fmtMin(c.otMin)}</span>`:'');}
-function item(r){const c=C.calc(r,S.settings);return `<div class="item" data-id="${r.id}"><div><b>${DAYS[c.dow]} ${C.dateKey(r.inMs)}</b><div class="muted small">${tm(r.inMs)} – ${tm(r.outMs)} · ${C.fmtMin(c.workMin)}${r.note?' · '+esc(r.note):''}</div><div>${chips(c)}</div></div><b>${c.pay?C.money(c.pay):'–'}</b></div>`;}
+const dc=r=>C.day(S.records.filter(x=>C.dateKey(x.inMs)===C.dateKey(r.inMs)),S.settings).get(r);
+function item(r){const c=dc(r);return `<div class="item" data-id="${r.id}"><div><b>${DAYS[c.dow]} ${C.dateKey(r.inMs)}</b><div class="muted small">${tm(r.inMs)} – ${tm(r.outMs)} · ${C.fmtMin(c.workMin)}${r.note?' · '+esc(r.note):''}</div><div>${chips(c)}</div></div><b>${c.pay?C.money(c.pay):'–'}</b></div>`;}
 function tick(){const n=new Date(),a=S.active;$('#clock').textContent=n.toLocaleTimeString('en-US');$('#date').textContent=n.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
  $('#status').textContent=a?'Working since '+tm(a.inMs):'Not clocked in';
  if(a){const s=Math.floor((Date.now()-a.inMs)/1e3);$('#timer').textContent=C.p2(Math.floor(s/3600))+':'+C.p2(Math.floor(s%3600/60))+':'+C.p2(s%60);}else $('#timer').textContent='';
  $('#inBtn').disabled=!!a;$('#outBtn').disabled=!a;
  const key=C.dateKey(Date.now()),tr=live().filter(r=>C.dateKey(r.inMs)===key),t={w:0,l:0,e:0,o:0,s:0,p:0};
- tr.forEach(r=>{const c=C.calc(r,S.settings);t.w+=c.workMin;t.l+=c.lateMin;t.e+=c.earlyMin;t.o+=c.otMin;t.s+=c.sunMin;t.p+=c.pay;});
+ const dmap=C.day(tr,S.settings);tr.forEach(r=>{const c=dmap.get(r);t.w+=c.workMin;t.l+=c.lateMin;t.e+=r.id==='live'?0:c.earlyMin;t.o+=c.otMin;t.s+=c.sunMin;t.p+=c.pay;});
  $('#today').innerHTML=tr.length?kv('Worked',C.fmtMin(t.w))+kv('Late arrival',t.l+' min')+kv('Early departure',t.e+' min')+kv('Normal OT',C.fmtMin(t.o))+kv('Sunday hours',C.fmtMin(t.s))+kv('Today\'s OT earnings',C.money(C.r2(t.p)),'big'):'<p class="muted">No work recorded today.</p>';
  if(!tick.m||tick.m!==Math.floor(Date.now()/6e4)){tick.m=Math.floor(Date.now()/6e4);monthBox();}}
 function monthBox(){const m=C.summary(live(),S.settings,C.monthKey(Date.now()));
@@ -50,7 +51,7 @@ function renderCal(){const[y,mo]=viewKey.split('-').map(Number),first=new Date(y
  $('#calTitle').textContent=new Date(y,mo-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
  let h=DAYS.map(d=>`<b>${d}</b>`).join('')+'<span></span>'.repeat(first);
  for(let d=1;d<=n;d++){const k=viewKey+'-'+C.p2(d),rs=live().filter(r=>C.dateKey(r.inMs)===k);let cls='',ot=0;
-  rs.forEach(r=>{const c=C.calc(r,S.settings);cls='w';ot+=c.otMin+c.sunMin;if(c.dow===0)cls='s';else if(c.otMin)cls='o';if(c.lateMin||c.earlyMin)cls+=' l';});
+  const dmap=C.day(rs,S.settings);rs.forEach(r=>{const c=dmap.get(r);cls='w';ot+=c.otMin+c.sunMin;if(c.dow===0)cls='s';else if(c.otMin)cls='o';if(c.lateMin||(r.id!=='live'&&c.earlyMin))cls+=' l';});
   h+=`<div class="day ${cls} ${k===C.dateKey(Date.now())?'t':''}" data-k="${k}">${d}<small>${ot?hrs(ot)+'h':''}</small></div>`;}
  $('#calGrid').innerHTML=h;}
 function renderList(){const q=$('#q').value.toLowerCase().trim(),mk=$('#fMonth').value,ty=$('#fType').value;
@@ -83,12 +84,12 @@ $('#rMonth').value=$('#fMonth').value=viewKey;$('#fMonth').value='';
 const rk=()=>$('#rMonth').value||viewKey;
 $('#csvBtn').onclick=()=>{const k=rk(),s=S.settings,q=v=>'"'+String(v).replace(/"/g,'""')+'"';
  const rows=[['Date','Day','Clock In','Clock Out','Worked (h)','Late (min)','Early (min)','Normal OT (h)','Sunday hours','Sunday OT-equiv (h)','Normal OT (Rs)','Sunday OT (Rs)','Total OT (Rs)','Note']];
- mrecs(k).forEach(r=>{const c=C.calc(r,s);rows.push([C.dateKey(r.inMs),DAYS[c.dow],tm(r.inMs),tm(r.outMs),hrs(c.workMin),c.lateMin,c.earlyMin,hrs(c.otMin),hrs(c.sunMin),(c.sunMin/60*s.sunMult).toFixed(2),c.otPay.toFixed(2),c.sunPay.toFixed(2),c.pay.toFixed(2),r.note||'']);});
+ mrecs(k).forEach(r=>{const c=C.day(mrecs(k),s).get(r);rows.push([C.dateKey(r.inMs),DAYS[c.dow],tm(r.inMs),tm(r.outMs),hrs(c.workMin),c.lateMin,c.earlyMin,hrs(c.otMin),hrs(c.sunMin),(c.sunMin/60*s.sunMult).toFixed(2),c.otPay.toFixed(2),c.sunPay.toFixed(2),c.pay.toFixed(2),r.note||'']);});
  const m=C.summary(S.records,s,k);rows.push([],['TOTAL','','','',hrs(m.workMin),m.lateMin,m.earlyMin,hrs(m.otMin),hrs(m.sunMin),'',m.otPay.toFixed(2),m.sunPay.toFixed(2),m.totalOT.toFixed(2)],['Basic salary','','','','','','','','','','','',m.basic.toFixed(2)],['Estimated salary','','','','','','','','','','','',m.salary.toFixed(2)]);
  dl_(`OT-report-${k}.csv`,'\ufeff'+rows.map(r=>r.map(q).join(',')).join('\r\n'),'text/csv;charset=utf-8');};
 $('#pdfBtn').onclick=()=>{const k=rk(),s=S.settings,m=C.summary(S.records,s,k);
  $('#print').innerHTML=`<h1>Salary &amp; OT Report – ${esc(s.name)}</h1><p>Month: ${k} · Normal OT rate ${C.money(C.rate(s))}/h · Sunday ×${s.sunMult}</p><table><tr><th>Date</th><th>In</th><th>Out</th><th>Worked</th><th>Late</th><th>Early</th><th>Normal OT</th><th>Sunday hrs</th><th>Earnings</th></tr>`+
- mrecs(k).map(r=>{const c=C.calc(r,s);return `<tr><td>${C.dateKey(r.inMs)} ${DAYS[c.dow]}</td><td>${tm(r.inMs)}</td><td>${tm(r.outMs)}</td><td>${C.fmtMin(c.workMin)}</td><td>${c.lateMin}m</td><td>${c.earlyMin}m</td><td>${C.fmtMin(c.otMin)} (${C.money(c.otPay)})</td><td>${C.fmtMin(c.sunMin)} (${C.money(c.sunPay)})</td><td>${C.money(c.pay)}</td></tr>`;}).join('')+
+ mrecs(k).map(r=>{const c=C.day(mrecs(k),s).get(r);return `<tr><td>${C.dateKey(r.inMs)} ${DAYS[c.dow]}</td><td>${tm(r.inMs)}</td><td>${tm(r.outMs)}</td><td>${C.fmtMin(c.workMin)}</td><td>${c.lateMin}m</td><td>${c.earlyMin}m</td><td>${C.fmtMin(c.otMin)} (${C.money(c.otPay)})</td><td>${C.fmtMin(c.sunMin)} (${C.money(c.sunPay)})</td><td>${C.money(c.pay)}</td></tr>`;}).join('')+
  `</table><h3>Summary</h3><p>Days worked: ${m.days} · Total hours: ${C.fmtMin(m.workMin)}<br>Normal OT: ${hrs(m.otMin)} h = ${C.money(m.otPay)}<br>Sunday OT: ${hrs(m.sunMin)} h = ${C.money(m.sunPay)}<br>Total OT: ${C.money(m.totalOT)}<br>Basic salary: ${C.money(m.basic)}<br><b>Estimated monthly salary: ${C.money(m.salary)}</b></p>`;window.print();};
 $('#expBtn').onclick=()=>dl_(`ot-backup-${C.dateKey(Date.now())}.json`,JSON.stringify({app:'manoj-ot-tracker',v:1,...S},null,1),'application/json');
 $('#impBtn').onclick=()=>$('#file').click();

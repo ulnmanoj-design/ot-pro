@@ -20,14 +20,18 @@ function calc(rec,s){
   }
   o.pay=r2(o.otPay+o.sunPay);return o;
 }
+// Several sessions on one date: lateness counts only on the first session, early departure only on the last.
+function day(recs,s){const by={},out=new Map();recs.forEach(r=>(by[dateKey(r.inMs)]=by[dateKey(r.inMs)]||[]).push(r));
+  for(const k in by){const a=by[k].sort((x,y)=>x.inMs-y.inMs);a.forEach((r,i)=>{const c=calc(r,s);if(i>0)c.lateMin=0;if(i<a.length-1)c.earlyMin=0;out.set(r,c);});}
+  return out;}
 function summary(recs,s,key){
   const t={days:0,workMin:0,lateMin:0,earlyMin:0,otMin:0,sunMin:0,otPay:0,sunPay:0};
-  recs.filter(r=>monthKey(r.inMs)===key).forEach(r=>{const c=calc(r,s);t.days++;for(const k of['workMin','lateMin','earlyMin','otMin','sunMin','otPay','sunPay'])t[k]+=c[k];});
+  const rs=recs.filter(r=>monthKey(r.inMs)===key),dm=day(rs,s);rs.forEach(r=>{const c=dm.get(r);t.days++;for(const k of['workMin','lateMin','earlyMin','otMin','sunMin','otPay','sunPay'])t[k]+=c[k];});
   t.otPay=r2(t.otPay);t.sunPay=r2(t.sunPay);t.totalOT=r2(t.otPay+t.sunPay);t.basic=s.basic;t.salary=r2(s.basic+t.totalOT);return t;
 }
 const overlaps=(recs,inMs,outMs,ignoreId)=>recs.some(r=>r.id!==ignoreId&&inMs<r.outMs&&outMs>r.inMs);
 const fmtMin=m=>Math.floor(m/60)+'h '+p2(m%60)+'m';
 const money=n=>'Rs. '+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-const api={DEF,calc,summary,overlaps,fmtMin,money,dateKey,monthKey,rate,r2,p2};
+const api={DEF,calc,day,summary,overlaps,fmtMin,money,dateKey,monthKey,rate,r2,p2};
 if(typeof module!=='undefined')module.exports=api;else root.Calc=api;
 })(this);
